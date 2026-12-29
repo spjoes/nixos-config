@@ -5,7 +5,7 @@ These are the configuration files for my NixOS setup(s).
 
 ## Install
 ```
-git clone https://git.aserver.online/Joey/nixos-config.git ~/.dotfiles
+git clone https://tangled.org/persn.tngl.sh/nixos-config ~/.dotfiles
 ```
 
 ```
