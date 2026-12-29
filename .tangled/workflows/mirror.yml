@@ -1,0 +1,54 @@
+# Copies every branch and tag to GitHub after each push.
+#
+# GitHub is a read-only copy: a commit made there is overwritten by the next
+# run, and a branch deleted here is deleted there. GITHUB_DEPLOY_KEY (Settings
+# > Pipelines > Secrets) is a deploy key that can push to that one repository.
+when:
+  - event: ["push", "manual"]
+    branch: ["**"]
+    tag: ["**"]
+
+engine: microvm
+image: nixos
+
+dependencies:
+  - git
+  - openssh
+
+clone:
+  skip: true
+
+environment:
+  GITHUB_REPO: spjoes/nixos-config
+  # From https://api.github.com/meta
+  GITHUB_HOST_KEY: github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+
+steps:
+  - name: Mirror to GitHub
+    command: |
+      set -euo pipefail
+      : "${GITHUB_DEPLOY_KEY:?secret is missing}"
+      umask 077
+      tmp=$(mktemp -d)
+      trap 'rm -rf "$tmp"' EXIT
+      printf '%s\n' "$GITHUB_DEPLOY_KEY" > "$tmp/key"
+      printf '%s\n' "$GITHUB_HOST_KEY" > "$tmp/known_hosts"
+      export GIT_SSH_COMMAND="ssh -F /dev/null -i $tmp/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$tmp/known_hosts"
+      github="git@github.com:$GITHUB_REPO.git"
+      refs() { git ls-remote --refs --heads --tags "$1"; }
+
+      git clone --mirror "$TANGLED_REPO_URL" "$tmp/repo"
+      # Two pushes close together run at the same time, so check the result and
+      # go again if the older run finished last.
+      for attempt in 1 2 3; do
+        git -C "$tmp/repo" fetch --prune origin
+        git -C "$tmp/repo" push --force --prune "$github" \
+          'refs/heads/*:refs/heads/*' 'refs/tags/*:refs/tags/*'
+        if [ "$(refs "$TANGLED_REPO_URL")" = "$(refs "$github")" ]; then
+          echo "GitHub matches"
+          exit 0
+        fi
+        sleep 5
+      done
+      echo "GitHub still differs after $attempt tries" >&2
+      exit 1
