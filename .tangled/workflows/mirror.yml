@@ -26,7 +26,8 @@ environment:
 steps:
   - name: Mirror to GitHub
     command: |
-      set -euo pipefail
+      # No -u: this is a login shell, and the image's logout script fails under it.
+      set -eo pipefail
       : "${GITHUB_DEPLOY_KEY:?secret is missing}"
       umask 077
       tmp=$(mktemp -d)
